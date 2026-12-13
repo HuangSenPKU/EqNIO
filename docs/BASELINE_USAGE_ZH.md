@@ -4,7 +4,7 @@
 
 ## 运行与输出保护
 
-从 EqNIO 仓库根目录执行。先按 [README](../README.md) 安装依赖并解压权重。将 `DATA_ROOT` 设为包含 `recordings/` 的目录。下面的预检只核对路径和文件是否存在。单条试跑将中间文件和结果都写在仓库内。
+从 EqNIO 仓库根目录执行。按 [README](../README.md) 安装依赖，将两套权重解压到仓库内的 `checkpoints/Ronin_o2/` 和 `checkpoints/TLIO_o2/`。脚本根据自身位置查找默认权重，运行时无需 PDR。将 `DATA_ROOT` 设为包含 `recordings/` 的目录。下面的预检只核对路径和文件是否存在。单条试跑将中间文件和结果都写在仓库内。
 
 ```bash
 conda activate eqnio
@@ -34,13 +34,19 @@ python -B scripts/run_baselines.py --data-root "$DATA_ROOT" \
 | `--session 0423-PM-2026 --person P02` | 只处理指定的场次和行人 |
 | `--max-seconds 180` | 从 IMU 共同区间起点截断，包含姿态预热和初始化时间 |
 | `--workers 1` | TLIO 并行处理的录制数，默认 4 |
-| `--checkpoint-root` | 两个模型目录的共同父目录，默认 `../outputs/eqnio-pretrained` |
+| `--checkpoint-root` | 两个模型目录的共同父目录，默认使用仓库内的 `checkpoints/` |
 | `--initialization-distance-m 10` | 两个模型与评估共用的初始化累计距离，单位为米 |
 | `--test-name` | 每条结果的实验名，省略时自动生成 |
 | `--out-root` | 正式结果基目录，默认 `<data-root>/results`。试跑时请指定仓库内 `outputs/` 下的独立目录 |
 | `--work-root` | 尚不存在的工作目录，默认 `outputs/baseline-work/<实验名>/<时间戳>` |
 
 工作目录必须位于数据集和权重目录之外，且与结果基目录互不包含。在数据集内只允许向 `results/` 写正式结果。同名实验不会被覆盖。全部阶段成功后才开始按记录归档。中途失败请检查工作目录的 `run.json` 和 `logs/`，逐条结果应以 `run.json` 中的 `completed` 状态为准。
+
+### 迁移与留档
+
+Git 忽略 `checkpoints/` 和 `outputs/`。迁移到新机器时，随代码复制 `checkpoints/` 或按 README 重新下载权重。直接调用底层脚本时，RoNIN 的 `--checkpoint-root` 指向包含 `Ronin_o2/` 的目录，TLIO 的同名参数指向含 `parameters.json` 的 `TLIO_o2/` 目录。
+
+本地历史汇总保存在 `outputs/archive/`，推理无需读取它。历史清单保留原始运行路径。清理临时输出时请保留这份归档，或先单独备份。可在归档目录运行 `sha256sum -c SHA256SUMS` 验证完整性。
 
 ## 输入数据
 

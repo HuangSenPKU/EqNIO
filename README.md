@@ -14,12 +14,14 @@ conda activate eqnio
 python -m pip install -r scripts/requirements-inference.txt
 ```
 
-Download and extract the two O(2) archives under `../outputs/eqnio-pretrained/` or specify their common parent with `--checkpoint-root`. Keep weights outside version control.
+EqNIO runs independently of PDR. The runner locates `checkpoints/` relative to this repository, even when invoked from another directory. After cloning, download and extract the two O(2) archives below into `checkpoints/`, or copy that directory from an existing installation. To use weights elsewhere, pass their common parent via `--checkpoint-root` or set `CHECKPOINT_ROOT` for the shell example.
 
 | Model | Files relative to the checkpoint root |
 |---|---|
 | [RoNIN O(2)](https://drive.google.com/file/d/1tM92YZCj_j8jcDSjnwsII0ckivUNVhp4/view?usp=drive_link) | `Ronin_o2/checkpoint_38.pt` and `Ronin_o2/config.json` |
 | [TLIO O(2)](https://drive.google.com/file/d/1N2kmaHSeNX0UXca8V1Iu5oRQsCvg6oOt/view?usp=drive_link) | `TLIO_o2/checkpoint_best.pt` and `TLIO_o2/parameters.json` |
+
+Git ignores both `checkpoints/` and `outputs/`. Local experiment summaries may be stored in `outputs/archive/`. They are optional for inference. Back up that subdirectory before clearing outputs.
 
 ## Quick check
 

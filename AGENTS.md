@@ -35,4 +35,6 @@ History uses short descriptive subjects such as “Update download links for pre
 
 ## Data & Outputs
 
-Treat `/home/maxson/data/PedROAM` as input data; inspect write paths before running experiments. Save temporary results under repository-local `outputs/` and official results under `results/<session-name>/<pedestrian-number>/<test-name>/`. Keep datasets, checkpoints, and generated outputs out of commits. The default pretrained weights live in `../outputs/eqnio-pretrained/`, outside this repository. Keep that directory separate from repository-local `outputs/`.
+Treat `/home/maxson/data/PedROAM` as input data. Inspect write paths before running experiments. Save temporary results under repository-local `outputs/` and official results under `results/<session-name>/<pedestrian-number>/<test-name>/`. Keep datasets, checkpoints, and generated outputs out of commits.
+
+The default pretrained weights live in repository-local `checkpoints/Ronin_o2/` and `checkpoints/TLIO_o2/`. Copy or download them separately after cloning. Preserve the optional `outputs/archive/` summaries when cleaning temporary runs. EqNIO runs independently of any sibling repository.
