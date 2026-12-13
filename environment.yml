@@ -283,4 +283,3 @@ dependencies:
       - wcwidth==0.2.13
       - wget==3.2
       - zipp==3.18.1
-prefix: /mnt/kostas-graid/sw/envs/royinakj/anaconda3/envs/pytorch-tlio

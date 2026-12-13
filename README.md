@@ -1,14 +1,51 @@
-# EqNIO: Subequivariant Neural Inertial Odometry (ICLR 2025)
+# EqNIO on PedROAM
 
-![Teaser](images/Picture1.png)
-**Figure: Predicted trajectories and covariance ellipsoids from TLIO (left) and subequivariant EqNIO (ours) (right) for 5 identical trajectories with different IMU frames. The de-rotated trajectories and covariance ellipsoids of TLIO demonstrate significant inconsistency, while the ones by EqNIO(ours) are perfectly aligned.**
+This repository runs two pretrained O(2) inertial odometry models on PedROAM smartphone recordings. RoNIN integrates predicted horizontal velocities. TLIO uses predicted displacements and covariances to update a stochastic-cloning EKF. Both pipelines export local trajectories before using reference positions for initial alignment and evaluation.
 
+[中文使用指南](docs/BASELINE_USAGE_ZH.md) · [Scripts and tests](scripts/README.md) · [Reference continuity](docs/REFERENCE_JUMP_FIX_ZH.md)
 
+## Setup
 
-This repository contains code that implements the subequivariant framework described in Jayanth et al. ICLR'25, and the used dataset.
-**Paper**: [ICLR 2025](https://openreview.net/forum?id=C8jXEugWkq), [arXiv](https://arxiv.org/abs/2408.06321), [ICLR 2025 Project Page](https://iclr.cc/virtual/2025/poster/30531)
+Run commands from the EqNIO repository root. The original [Conda environment](environment.yml) pins specific platform and CUDA builds. If the `eqnio` environment already exists, start with activation.
 
-Please cite the following paper if you use the code or paper:  
+```bash
+conda env create -f environment.yml
+conda activate eqnio
+python -m pip install -r scripts/requirements-inference.txt
+```
+
+Download and extract the two O(2) archives under `../outputs/eqnio-pretrained/` or specify their common parent with `--checkpoint-root`. Keep weights outside version control.
+
+| Model | Files relative to the checkpoint root |
+|---|---|
+| [RoNIN O(2)](https://drive.google.com/file/d/1tM92YZCj_j8jcDSjnwsII0ckivUNVhp4/view?usp=drive_link) | `Ronin_o2/checkpoint_38.pt` and `Ronin_o2/config.json` |
+| [TLIO O(2)](https://drive.google.com/file/d/1N2kmaHSeNX0UXca8V1Iu5oRQsCvg6oOt/view?usp=drive_link) | `TLIO_o2/checkpoint_best.pt` and `TLIO_o2/parameters.json` |
+
+## Quick check
+
+Set `DATA_ROOT` to the directory containing `recordings/`. The first command checks paths without running inference. The second runs both models on the first 180 seconds of `0423-PM-2026/P02` with all outputs under the repository's `outputs/`. Set `CPU=1` for a CPU-only example.
+
+```bash
+export DATA_ROOT=/path/to/PedROAM
+python -B scripts/run_baselines.py --data-root "$DATA_ROOT" --dry-run
+bash scripts/run_baseline_example.sh both ./outputs/example-results
+```
+
+The [batch runner](scripts/run_baselines.py) defaults to `<data-root>/results/<session>/<person>/<test-name>/` for official results. Its work directory holds the batch-wide `summary.csv` and `per_sequence.csv`. Use the initial-alignment metrics for comparisons. Files directly under each model's `inference/` describe a full-trajectory fit for diagnostics.
+
+## Upstream implementation
+
+[Original EqNIO project](https://github.com/RoyinaJayanth/EqNIO) · [TLIO](https://cathias.github.io/TLIO/) · [RoNIN](https://ronin.cs.sfu.ca/)
+
+The upstream training and evaluation entry points remain available in [main_net.py](TLIO-master/src/main_net.py), [main_filter.py](TLIO-master/src/main_filter.py) and [ronin_resnet.py](RONIN/source/ronin_resnet.py). Pass `--help` to inspect their dataset and model options. The upstream project also publishes [TLIO SO(2)](https://drive.google.com/file/d/1kae7J8VEj2DxmSa--1COpwPzcXhsp5zk/view?usp=drive_link) and [RoNIN SO(2)](https://drive.google.com/file/d/1A2k2Bv-zRgWIt25xsF5HHtuR3OGfxXyr/view?usp=drive_link) checkpoints.
+
+## EqNIO: Subequivariant Neural Inertial Odometry (ICLR 2025)
+
+![TLIO and EqNIO trajectories and covariance ellipsoids under five IMU frame rotations](images/Picture1.png)
+
+[ICLR 2025](https://openreview.net/forum?id=C8jXEugWkq), [arXiv](https://arxiv.org/abs/2408.06321), [ICLR 2025 Project Page](https://iclr.cc/virtual/2025/poster/30531)
+
+Please cite the following paper when using this work.
 
 Royina Karegoudra Jayanth*, Yinshuang Xu*, Ziyun Wang, Evangelos Chatzipantazis, Kostas Daniilidis †, [Daniel Gehrig](https://danielgehrig18.github.io/) †, "EqNIO: Subequivariant Neural Inertial Odometry", The Thirteenth International Conference on Learning Representations (ICLR), 2025. * denotes equal contribution. † denotes equal advising.
 
@@ -20,169 +57,4 @@ Royina Karegoudra Jayanth*, Yinshuang Xu*, Ziyun Wang, Evangelos Chatzipantazis,
    year       = {2025},
    url        = {https://openreview.net/forum?id=C8jXEugWkq}
 }
-```
-
----
-## Cloning the repository
-Clone the repo
-```bash
-git clone https://github.com/RoyinaJayanth/EqNIO.git
-```
-
-or 
-
-```bash
-git clone git@github.com:RoyinaJayanth/EqNIO.git --recursive
-```
-
----
-## Installation
-All dependencies can be installed using conda via
-```bash
-conda env create -f environment.yaml
-```
-Then the virtual environment is accessible with:
-```bash
-conda activate eqnio
-```
-
-Next commands should be run from this environment.
-
----
-
-## TLIO Architecture
-
-original work: [website](https://cathias.github.io/TLIO/)
-
-We apply our framework to this filter-based inertial odometry architecture.
-
-### Data
-1. TLIO Dataset: [Download Here](https://drive.google.com/file/d/10Bc6R-s0ZLy9OEK_1mfpmtDg3jIu8X6g/view?usp=share_link) or with the following command (with the conda env activated) at the root of the repo:
-```bash
-gdown 14YKW7PsozjHo_EdxivKvumsQB7JMw1eg
-mkdir -p local_data/ # or ln -s /path/to/data_drive/ local_data/
-unzip golden-new-format-cc-by-nc-with-imus-v1.5.zip -d local_data/
-rm golden-new-format-cc-by-nc-with-imus-v1.5.zip
-```
-https://drive.google.com/file/d/14YKW7PsozjHo_EdxivKvumsQB7JMw1eg/view?usp=share_link
-The dataset tree structure looks like this.
-Assume for the examples we have extracted the data under root directory `local_data/tlio_golden`:
-```
-local_data/tlio_golden
-├── 1008221029329889
-│   ├── calibration.json
-│   ├── imu0_resampled_description.json
-│   ├── imu0_resampled.npy
-│   └── imu_samples_0.csv
-├── 1014753008676428
-│   ├── calibration.json
-│   ├── imu0_resampled_description.json
-│   ├── imu0_resampled.npy
-│   └── imu_samples_0.csv
-...
-├── test_list.txt
-├── train_list.txt
-└── val_list.txt
-```
-
-`imu0_resampled.npy` contains calibrated IMU data and processed VIO ground truth data.
-`imu0_resampled_description.json` describes what the different columns in the data are.
-The test sequences contain `imu_samples_0.csv` which is the raw IMU data for running the filter. 
-`calibration.json` contains the offline calibration. 
-Attitude filter data is not included with the release.
-
-
-2. Aria Dataset: [Download Here](https://www.projectaria.com/datasets/aea/)
-
-### Pretrained Models
-1. TLIO + SO(2) Eq. Frame: [Download Here](https://drive.google.com/file/d/1kae7J8VEj2DxmSa--1COpwPzcXhsp5zk/view?usp=drive_link)
-2. TLIO + O(2) Eq. Frame: [Download Here](https://drive.google.com/file/d/1N2kmaHSeNX0UXca8V1Iu5oRQsCvg6oOt/view?usp=drive_link)
-
-### Training and Testing 
-
-(Optional) Download the dataset and the pre-trained models. 
-To train and test NN run ```TLIO-master/src/main_net.py``` with mode argument. Please refer to the source code for the full list of command line arguments. 
-
-```bash
-python3 TLIO-master/src/main_net.py --mode train \
-                                    --root_dir local_data/tlio_golden \
-                                    --out_dir models/tlio_o2 \
-                                    --batch_size 1024 \
-                                    --epochs 50 \
-                                    --arch eq_o2_frame_fullCov_2vec_2deep
-```
-For testing run the following
-```bash
-python3 TLIO-master/src/main_net.py --mode test \
-                                    --root_dir local_data/tlio_golden \
-                                    --out_dir models/tlio_o2/test \
-                                    --model_path models/tlio_o2/checkpoint_best.pt\
-                                    --arch eq_o2_frame_fullCov_2vec_2deep
-```
-### Running the EKF
-To run the EKF run ```TLIO-master/src/main_filter.py``` . Please refer to the source code for the full list of command line arguments. 
-    
-```bash
-python3 TLIO-master/src/main_filter.py --root_dir local_data/tlio_golden \
-                                       --out_dir models/tlio_o2/ekf_test \
-                                       --model_path models/tlio_o2/checkpoint_best.pt \
-                                       --model_param_path models/tlio_o2/parameters.json
-```
-### Calculating metrics
-To generate the NN metrics run ```src/analysis/NN_output_metrics.py``` 
-
-```bash
-python3 TLIO-master/src/analysis/NN_output_metrics.py --files models/tlio_o2/test\
-                                       --output_file_name tlio_nn_results 
-```
-and for EKF metrics run ```src/analysis/EKF_output_metrics.py```
-
-```bash
-python3 TLIO-master/src/analysis/EKF_output_metrics.py --files models/tlio_o2/ekf_test\
-                                       --ground_truth_path local_data/tlio_golden\
-                                       --output_file_name tlio_ekf_results 
-```
----
-
-## RONIN Architecture
-
-Original work: [website](http://ronin.cs.sfu.ca/)
-
-We show the benefits of our framework applied to this end-to-end Neural Network architecture.
-
-### Data
-1. RoNIN Dataset: [Download Here](https://ronin.cs.sfu.ca/) or [here](https://www.frdr-dfdr.ca/repo/dataset/816d1e8c-1fc3-47ff-b8ea-a36ff51d682a)
-\* Note: Only 50\% of the Dataset has been made publicly available. In this work we train on only 50\% of the data.
-
-2. RIDI Dataset: [Download Here](https://www.dropbox.com/s/9zzaj3h3u4bta23/ridi_data_publish_v2.zip?dl=0)
-
-3. OXOID Dataset: [Download Here](http://deepio.cs.ox.ac.uk/)
-
-### Pretrained Models
-1. RONIN + 50\% data + SO(2) Eq. Frame: [Download Here](https://drive.google.com/file/d/1A2k2Bv-zRgWIt25xsF5HHtuR3OGfxXyr/view?usp=drive_link)
-2. RONIN + 50\% data + O(2) Eq. Frame: [Download Here](https://drive.google.com/file/d/1tM92YZCj_j8jcDSjnwsII0ckivUNVhp4/view?usp=drive_link)
-
-### Training and Testing
-
-Download the dataset and the pre-trained models. 
-To train/test **RoNIN ResNet** model run ```source/ronin_resnet.py``` with mode argument. Please refer to the source code for the full list of command line arguments. 
-
-```bash
-python3 ronin_resnet.py --mode train \
-                        --train_list lists/list_train.txt \
-                        --val_list lists/list_val.txt \
-                        --step_size 10 \
-                        --root_dir ronin_data/all_data \
-                        --out_dir output/ronin_o2 \
-                        --arch resnet18_eq_frame_o2
-```
-and for testing run
-
-```bash
-python3 ronin_resnet.py --mode test \
-                        --test_list lists/list_test_unseen.txt \
-                        --root_dir ronin_data/all_data \
-                        --out_dir output/ronin_o2/test_unseen \
-                        --arch resnet18_eq_frame_o2
-                        --model_path output/ronin_o2/checkpoints/checkpoint_38.pt
 ```

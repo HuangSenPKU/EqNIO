@@ -1,140 +1,50 @@
-# PedROAM 惯性里程计 Baseline 使用指南
+# PedROAM 惯性里程计使用指南
 
-本文说明当前 **EqNIO-RoNIN O2** 和 **EqNIO-TLIO O2 + EKF** 的处理流程、输入输出，以及可以自行执行的实验命令。两者均使用发布的预训练权重，不在 PedROAM 上训练或微调，用于数据集论文的 Evaluation。
+[统一入口](../scripts/run_baselines.py) 使用两套预训练权重，在相同的六轴 IMU 输入上运行 RoNIN O2 和 TLIO O2 + EKF。程序先保存局部轨迹，再用参考位置做一次初始对齐和评估。模型不会在 PedROAM 上训练或微调。
 
-## 统一入口：按 PedROAM 规范保存正式结果
+## 运行与输出保护
 
-激活 `eqnio` 后，指定数据根目录和实验名称。结果默认保存到 PedROAM 的 `results/`：
+从 EqNIO 仓库根目录执行。先按 [README](../README.md) 安装依赖并解压权重。将 `DATA_ROOT` 设为包含 `recordings/` 的目录。下面的预检只核对路径和文件是否存在。单条试跑将中间文件和结果都写在仓库内。
 
 ```bash
 conda activate eqnio
-python -B scripts/run_baselines.py \
-  --data-root /home/maxson/data/PedROAM \
-  --test-name eqnio-baselines-v1
+export DATA_ROOT=/path/to/PedROAM
+python -B scripts/run_baselines.py --data-root "$DATA_ROOT" --dry-run
+
+# 0423-PM-2026/P02 的前 180 秒
+bash scripts/run_baseline_example.sh both ./outputs/example-results
 ```
 
-默认对所有匹配记录运行两条 baseline，执行顺序为：推理、共享真值检查、
-各模型的连续累计 10 m 初始化评估，最后汇总指标。默认不训练或微调。
-两个推理入口均直接生成初始对齐 CSV 和三栏对比图；评估复用已保存的变换。
-`--data-root` 必须包含 `recordings/`，输入目录结构与 CSV 格式见第 2 节；
-不直接接受单个 `sensorlogger/` 文件夹。相对路径按启动命令时所在目录解析，
-也支持绝对路径和带空格的路径（命令行中需加引号）。
+没有 CUDA 时，在样例命令前加 `CPU=1`。直接调用 Python 入口时传入 `--cpu`。样例脚本也支持 `DATA_ROOT`、`CHECKPOINT_ROOT`、`PYTHON_BIN`、`TEST_NAME` 环境变量。
 
-仅运行 TLIO 的某一条完整记录：
+### 正式批次
+
+以下命令对所有匹配的录制运行两个模型，用同一个实验名保存逐条结果。每次使用新的实验名和工作目录。
 
 ```bash
-python -B scripts/run_baselines.py \
-  --data-root /home/maxson/data/PedROAM \
-  --test-name eqnio-tlio-v1 \
-  --model tlio --session 0422-AM1-2026 --person P02 --workers 1
+test_name="eqnio-$(date +%Y%m%d-%H%M%S)"
+work="./outputs/baseline-work/$test_name"
+python -B scripts/run_baselines.py --data-root "$DATA_ROOT" \
+  --test-name "$test_name" --work-root "$work"
 ```
-
-快速验证时，可加 `--max-seconds 180`；只使用 CPU 时加 `--cpu`。
-截取时长必须留出姿态预热、有效真值区间和初始化后评分时间，
-否则程序会报错，而不是输出没有完成初始化的指标。
 
 | 参数 | 含义 |
-| --- | --- |
-| `--data-root` | 必填，包含 `recordings/` 的数据目录 |
-| `--out-root` | 可选，正式结果根目录，默认 `<data-root>/results`；允许已存在 |
-| `--test-name` | 单层实验名称；省略时生成唯一 `eqnio-baselines-时间戳` 名称；同名实验拒绝覆盖 |
-| `--work-root` | 可选，尚不存在的中间工作目录，默认仓库 `outputs/baseline-work/<test-name>/<时间戳>`；必须位于数据集和权重目录之外 |
-| `--model ronin\|tlio\|both` | 运行方法，默认 `both` |
-| `--session`、`--person` | 可选记录筛选；省略时处理所有匹配记录 |
-| `--checkpoint-root` | 权重总目录，包含 `Ronin_o2/`、`TLIO_o2/` 中所选模型的子目录；默认使用本机已有权重 |
-| `--max-seconds` | 可选，每条记录仅处理开头指定秒数 |
-| `--workers` | TLIO 并行进程数，默认 4；不影响 RoNIN |
-| `--initialization-distance-m` | 两种算法及评估共享的初始化累计距离，默认 10 m；报告目录随距离命名 |
-| `--cpu` | 使用 CPU；没有可用 CUDA 时必须指定 |
-| `--dry-run` | 检查文件路径并打印命令，不推理、不创建结果目录；不验证权重内容 |
+|---|---|
+| `--model ronin`、`tlio` 或 `both` | 默认运行两种方法 |
+| `--session 0423-PM-2026 --person P02` | 只处理指定的场次和行人 |
+| `--max-seconds 180` | 从 IMU 共同区间起点截断，包含姿态预热和初始化时间 |
+| `--workers 1` | TLIO 并行处理的录制数，默认 4 |
+| `--checkpoint-root` | 两个模型目录的共同父目录，默认 `../outputs/eqnio-pretrained` |
+| `--initialization-distance-m 10` | 两个模型与评估共用的初始化累计距离，单位为米 |
+| `--test-name` | 每条结果的实验名，省略时自动生成 |
+| `--out-root` | 正式结果基目录，默认 `<data-root>/results`。试跑时请指定仓库内 `outputs/` 下的独立目录 |
+| `--work-root` | 尚不存在的工作目录，默认 `outputs/baseline-work/<实验名>/<时间戳>` |
 
-正式结果遵循 `results/<session-name>/<pedestrian-number>/<test-name>/`。同一联合实验下按模型分目录，单模型运行只创建所选模型目录：
+工作目录必须位于数据集和权重目录之外，且与结果基目录互不包含。在数据集内只允许向 `results/` 写正式结果。同名实验不会被覆盖。全部阶段成功后才开始按记录归档。中途失败请检查工作目录的 `run.json` 和 `logs/`，逐条结果应以 `run.json` 中的 `completed` 状态为准。
 
-```text
-PedROAM/results/0423-PM-2026/P02/eqnio-baselines-v1/
-├── run.json                         # 参数、完成状态、来源工作目录及日志位置
-├── summary.csv                      # 本条记录各 baseline 的初始化后指标
-├── reference-audit/                 # 本条记录的真值检查与初始段图
-├── ronin/
-│   ├── trajectory_local.csv
-│   ├── trajectory_initial_aligned.csv
-│   ├── trajectory_aligned_offline.csv
-│   ├── trajectory.png               # 三栏对比图
-│   ├── evaluation.csv               # 整段拟合诊断误差
-│   ├── initial_alignment.json
-│   ├── summary.json                 # 推理和整段拟合诊断信息
-│   ├── run.json                     # 模型推理参数及版本
-│   ├── input_quality.json
-│   ├── orientation_6d.npz
-│   └── evaluation/                  # 初始对齐后的误差、指标和图
-└── tlio/
-    ├── ...                          # 同上轨迹、参数及 evaluation/；不含 orientation_6d.npz
-    ├── filter_diagnostics.npz
-    └── uncertainty_local.csv
-```
+## 输入数据
 
-`--out-root` 现在表示结果根目录，不再表示旧版包含 `ronin/inference/` 的批量工作目录。
-缓存、批量日志、全体记录的 `summary.csv` 和 `per_sequence.csv` 以及原始分阶段输出保留在 `--work-root` 中。
-全部推理和评估成功后才按记录归档；`recordings/`、`rosbags/`、`environment/` 和预训练权重保持只读。
-在 PedROAM 内只能写入 `results/`。执行前检查所有目标实验目录，已有同名实验会报错，不合并、不覆盖。
-
-统一入口沿用当前修复方案：间隔 >1.5 s 或速度 >3 m/s 时重置，
-等待 10 s 后重新锚定并累计 10 m；预测/真值净位移至少 0.5 m。
-详细原理见第 3 节。正式结果的 `summary.csv` 是本条记录的初始对齐指标；
-跨记录的总体均值读取工作目录根部 `summary.csv`，不要使用模型 `inference/summary.csv` 的整段拟合诊断指标。
-`initial_post_relative60_rmse_m` 在短记录没有有效配对时可能为空。
-
-运行失败会返回非零退出码，工作目录的 `run.json` 标为 `failed`，保留已完成阶段和日志。
-若归档时失败，已复制完整的记录标为 `completed`，未复制完整的目标保留 `publishing` 状态，不视为成功实验。
-不会自动覆盖或续跑已有目录。完整英文论文报告仍使用第 5 节的专用对比脚本和工作目录内的分阶段结果生成。
-
-## 1 先运行一个完整样例
-
-本机已配置 `eqnio` 环境。以下命令在仓库根目录执行：
-
-```bash
-cd /home/maxson/code/pdr-test/EqNIO
-conda activate eqnio
-bash scripts/run_baseline_example.sh both
-```
-
-该样例处理 `0423-PM-2026/P02` 的前 **180 s**，依次完成两条 baseline 的推理和前累计 **10 m** 初始化评估，最后打印指标及输出目录。选择 180 s 是为了在该记录的初始化结束后保留足够的 60 s 相对位移评估区间。
-
-每次默认生成 `PedROAM/results/0423-PM-2026/P02/baseline-example-时间-进程号/`，不会覆盖已有实验。也可以只跑一种方法，或指定其他结果根目录（仍追加 session/person/test-name 层级）：
-
-```bash
-bash scripts/run_baseline_example.sh ronin
-bash scripts/run_baseline_example.sh tlio outputs/my-tlio-example
-```
-
-如果当前终端不方便激活 Conda，可指定本机解释器：
-
-```bash
-PYTHON_BIN=/home/maxson/.conda/envs/eqnio/bin/python \
-  bash scripts/run_baseline_example.sh both
-```
-
-只使用 CPU：
-
-```bash
-CPU=1 bash scripts/run_baseline_example.sh both
-```
-
-样例脚本还接受 `DATA_ROOT` 和 `CHECKPOINT_ROOT` 环境变量，分别指定数据根目录和**包含两个模型子目录的权重总目录**。它使用当前 Python 环境，不自动创建环境或安装依赖。若已有环境缺少额外依赖，执行：
-
-```bash
-python -m pip install -r scripts/requirements-inference.txt
-```
-
-新机器的环境配置见根目录 `environment.yml` 和 README；该文件含历史平台及版本约束，本指南的样例以本机已验证的环境为准。
-
-本次已实际运行并保存了 [180 s 样例结果](../outputs/baseline-example-verified/)。该短样例的初始化后位置 RMSE / 60 s 相对位移 RMSE 分别约为：RoNIN **3.13 / 2.64 m**，TLIO **12.02 / 8.65 m**。这些数值只用于核对样例，不是完整数据集指标；不同计算设备可能有小幅浮点差异。成功时，两侧 `inference/failures.json` 均为 `[]`。现有 `baseline-example-verified` 目录不要作为重跑的输出目录。
-
-## 2 输入数据和模型文件
-
-### 数据目录
-
-默认数据根目录是 `/home/maxson/data/PedROAM`。`--data-root` 应指向这一层，不是 `recordings` 或 `sensorlogger`：
+`--data-root` 对应下图的 PedROAM 层级。
 
 ```text
 PedROAM/
@@ -176,26 +86,9 @@ PedROAM/
 
 **当前命令行入口是“推理后自动评估”的一体化脚本，运行成功需要位置真值文件。** 真值在局部轨迹保存后才读取，不进入神经网络或 EKF；当前没有 `--no-gt` 参数。没有真值时，局部推理可能已经保存，但随后的评估会失败。
 
-### 预训练权重
+模型文件的下载链接和默认目录见 [README](../README.md)。两条推理路径均不向数据集原始录制目录或权重目录写文件。
 
-```text
-/home/maxson/code/pdr-test/outputs/eqnio-pretrained/
-├── Ronin_o2/
-│   ├── checkpoint_38.pt
-│   └── config.json
-└── TLIO_o2/
-    ├── checkpoint_best.pt
-    └── parameters.json
-```
-
-**两个 Python 入口的 `--checkpoint-root` 层级不同：**
-
-| 入口 | 参数应指向 |
-| --- | --- |
-| `ronin_pedroam_6d.py` | `…/eqnio-pretrained`，脚本自行添加 `Ronin_o2` |
-| `tlio_pedroam.py` | `…/eqnio-pretrained/TLIO_o2` |
-
-## 3 算法流程和坐标系
+## 算法流程和坐标系
 
 共同原则：仅使用六轴 IMU，先生成局部轨迹，再利用初始位置变化进行一次平面坐标对齐。所有位置单位为 m，速度为 m/s。局部 XY 初始方向任意，不能直接解释为东、北。
 
@@ -255,131 +148,22 @@ $$
 
 这里 $R$ 是二维旋转矩阵。**选区间用累计路径长度，求方向用累计位移向量的方向，平移也使用新锚点。** 不按预测误差选段，不拟合尺度，不更新后续方向，也不使用设备真值 yaw。若该区间的预测或真值净位移小于 **0.5 m**，明确报错，不为某个模型另选区间。
 
-变换到 $j$ 时刻才可用；图中更早的点是回溯变换。主指标只计算 $i>j$ 的点。原始真值和初始化后的位置评分样本保持不变，60 s 相对位移配对不能跨越断点。筛查阈值针对当前约 1 Hz 步行数据，不保证发现缓慢漂移，也不修复参考系统坐标重置。详细证据与复现实验见[真值跳变检查及修复](REFERENCE_JUMP_FIX_ZH.md)。使用 `--protocol legacy` 可复现旧规则，输出到新目录。
+变换到 $j$ 时刻才可用；图中更早的点是回溯变换。主指标只计算 $i>j$ 的点。原始真值和初始化后的位置评分样本保持不变，60 s 相对位移配对不能跨越断点。筛查阈值针对当前约 1 Hz 步行数据，不保证发现缓慢漂移，也不修复参考系统坐标重置。详细证据与复现实验见[真值跳变检查及修复](REFERENCE_JUMP_FIX_ZH.md)。
 
-## 4 手动执行单条记录
+## 读取结果
 
-所有代码块均从仓库根目录执行，且需要激活 `eqnio`。下面以 **完整的** `0423-PM-2026/P02` 为例；若只想快速检查，在推理命令中增加 `--max-seconds 180`。
+| 位置 | 用途 |
+|---|---|
+| `<work-root>/summary.csv` | 批次汇总。主指标为 `mean_initial_post_rmse_m` |
+| `<work-root>/per_sequence.csv` | 按场次、行人、模型列出初始化窗口和误差 |
+| `<out-root>/<场次>/<行人>/<实验名>/summary.csv` | 该条录制的初始对齐指标 |
+| `<实验名>/reference-audit/` | 真值异常记录、连续性标记和起始段诊断图 |
+| `<实验名>/<模型>/trajectory_local.csv` | 局部轨迹，适合自行初始化 |
+| `<实验名>/<模型>/trajectory_initial_aligned.csv`、`initial_alignment.json` | 初始对齐的轨迹、刚体变换、锚点时刻和文件哈希 |
+| `<实验名>/<模型>/evaluation/evaluation.csv` | 参考位置时刻的对齐误差，按 `post_initialization` 筛选主评分样本 |
+| `<实验名>/<模型>/evaluation.csv`、`trajectory_aligned_offline.csv` | 全程拟合诊断，使用了整条参考轨迹 |
 
-### RoNIN 推理和评估
-
-```bash
-run_root="outputs/ronin-single-$(date +%Y%m%d-%H%M%S)-$$"
-python -B scripts/ronin_pedroam_6d.py \
-  --data-root /home/maxson/data/PedROAM \
-  --checkpoint-root ../outputs/eqnio-pretrained \
-  --session 0423-PM-2026 --person P02 \
-  --out-root "$run_root/inference"
-```
-
-这条命令会在每条记录的推理目录内自动生成 `trajectory_initial_aligned.csv`（20 Hz，位置和速度均已旋转）与 `initial_alignment.json`（固定旋转、平移、初始化区间及来源哈希）。无需额外执行评估即可取得对齐轨迹。默认使用连续累计 10 m；可用 `--initialization-distance-m` 修改。若有效连续轨迹不足 10 m 或方向无法确定，命令报错并保留局部推理结果，不会输出伪对齐结果。对齐依赖初始 GT，变换在初始化结束后才可用；之前的点为回溯变换。
-
-推理目录的 `trajectory.png` 分三栏：原始局部轨迹、ENU 下的 GT/初始对齐/整段事后拟合轨迹、两种对齐的水平误差。蓝色实线表示初始对齐，橙色虚线表示整段拟合，黑色表示 GT；绿色标出初始化区间与位置锚点。误差在相同 GT 时间戳比较，标题中的两种 RMSE 均仅统计初始化结束后。`evaluation.csv` 和推理根目录 `summary.csv` 仍保存原有整段拟合诊断指标。
-
-只有需要初始化后误差指标和图表时，再运行下列评估命令；参数一致时会复用推理阶段保存的变换：
-
-```bash
-python -B scripts/evaluate_initial_alignment.py \
-  --result-root "$run_root/inference" \
-  --out-root "$run_root/alignment-10m-continuous" \
-  --initialization-distance-m 10 --label Madgwick
-```
-
-### TLIO 推理和评估
-
-```bash
-run_root="outputs/tlio-single-$(date +%Y%m%d-%H%M%S)-$$"
-python -B scripts/tlio_pedroam.py \
-  --data-root /home/maxson/data/PedROAM \
-  --checkpoint-root ../outputs/eqnio-pretrained/TLIO_o2 \
-  --session 0423-PM-2026 --person P02 --workers 1 \
-  --out-root "$run_root/inference"
-```
-
-TLIO 与 RoNIN 一样，会在推理目录直接生成 `trajectory_initial_aligned.csv`、`initial_alignment.json` 及区分原始局部轨迹、初始对齐、整段拟合的 `trajectory.png`，无需单独评估即可查看。默认初始连续累计距离为 10 m，可通过 `--initialization-distance-m` 修改。对齐只处理水平位置和速度；`trajectory_local.csv` 仍包含原始 Z 分量，`uncertainty_local.csv` 的方差和标准差仍属于滤波器局部坐标系，不能作为 ENU 协方差直接使用。
-
-需要初始化后指标报告时，再执行（使用与推理相同的初始化距离）：
-
-```bash
-python -B scripts/evaluate_initial_alignment.py \
-  --result-root "$run_root/inference" \
-  --out-root "$run_root/alignment-10m-continuous" \
-  --initialization-distance-m 10 --label TLIO-EKF
-```
-
-两个推理入口均接受 `--cpu`。`--max-seconds` 从两路 IMU 公共区间的起点截断，包含 10 s 预热时间。`--workers` 仅属于 TLIO，控制并发记录数；默认是 4，单条记录用 1 即可。
-
-## 5 执行完整的 13 条记录和对比报告
-
-不传 `--session`、`--person`、`--max-seconds` 就会处理数据目录下的全部记录。下列命令应在**同一个终端会话**中执行：
-
-```bash
-experiment_root="outputs/baseline-full-$(date +%Y%m%d-%H%M%S)-$$"
-
-python -B scripts/ronin_pedroam_6d.py \
-  --out-root "$experiment_root/ronin/inference"
-python -B scripts/evaluate_initial_alignment.py \
-  --result-root "$experiment_root/ronin/inference" \
-  --out-root "$experiment_root/ronin/alignment-10m-continuous" --label Madgwick
-
-python -B scripts/tlio_pedroam.py --workers 8 \
-  --out-root "$experiment_root/tlio/inference"
-python -B scripts/evaluate_initial_alignment.py \
-  --result-root "$experiment_root/tlio/inference" \
-  --out-root "$experiment_root/tlio/alignment-10m-continuous" --label TLIO-EKF
-
-python -B scripts/summarize_tlio_baseline.py \
-  --ronin-root "$experiment_root/ronin" \
-  --tlio-root "$experiment_root/tlio"
-```
-
-这组命令使用默认数据和权重目录；迁移到其他路径时，给两个推理入口分别增加相应参数。显存或内存不足时降低 TLIO 的 `--workers`，RoNIN 可降低 `--batch-size`（默认 256）。
-
-对比脚本当前要求 **13 条完整记录**、两侧相同的输入/真值哈希、预测时间戳和初始化区间，并要求输出 `report-continuous/` 尚不存在。它不适用于第 1 节的单条短样例；短样例直接查看各自的 `aggregate.csv` 即可。
-
-`summary.csv`、`failures.json` 会随推理更新；全部成功时 `failures.json` 为 `[]`。确认推理命令成功退出后再执行评估。原始数据和权重保持只读；输出目录不得放入数据集目录，已有推理/对齐目录不会被覆盖。
-
-## 6 输出文件和字段说明
-
-将某种方法的运行目录记为 `<run>`，例如样例中的 `…/tlio`：
-
-RoNIN 和 TLIO 的推理目录都直接包含 `trajectory_initial_aligned.csv` 和 `initial_alignment.json`。
-下方 `alignment-10m-continuous/` 是可选评估报告目录；统一运行器仍会自动生成它，复用两种算法已保存的初始变换，图像也使用同一三栏样式。
-
-```text
-<run>/
-├── inference/
-│   ├── run.json                     # 模型、参数、版本与哈希
-│   ├── summary.csv                  # 整段事后最佳对齐的诊断指标
-│   ├── failures.json
-│   └── <session>/<person>/
-│       ├── input_quality.json
-│       ├── orientation_6d.npz       # 仅 RoNIN，100 Hz 姿态
-│       └── <model-subdir>/
-│           ├── trajectory_local.csv
-│           ├── filter_diagnostics.npz # 仅 TLIO，20 Hz 状态诊断
-│           ├── summary.json
-│           ├── evaluation.csv       # 整段事后拟合诊断
-│           ├── trajectory_aligned_offline.csv
-│           └── trajectory.png       # 整段事后拟合图
-└── alignment-10m-continuous/
-    ├── aggregate.csv                # 论文使用的总体主指标
-    ├── per_sequence.csv             # 逐序列主指标与初始化详情
-    ├── run.json
-    ├── verification.json
-    └── <label>/<session>/<person>/
-        ├── trajectory_initial_aligned.csv
-        ├── evaluation.csv
-        ├── summary.json             # 固定旋转和平移、源文件哈希
-        └── trajectory.png           # 前 10 m 对齐后的轨迹与误差
-```
-
-默认 `<model-subdir>`：
-
-- RoNIN：`eqnio-ronin-o2-madgwick6d-b0.033-nonebias`。
-- TLIO：`eqnio-tlio-o2-ekf-madgwick-init`。
-
-默认评估标签是 `Madgwick`；TLIO 命令通过 `--label TLIO-EKF` 设置标签，因此其图位于 `alignment-10m-continuous/TLIO-EKF/…`。
+模型子目录为 `ronin/` 或 `tlio/`。RoNIN 报告里的 `Madgwick` 指姿态算法。跨仓库比较前，请核对 ENU 原点、初始化起止时刻和评分时间戳。轨迹用于融合时还应确认允许的参考辅助条件，避免将含真值的评分表当作观测输入。
 
 ### 轨迹 CSV
 
@@ -408,11 +192,7 @@ RoNIN 和 TLIO 的推理目录都直接包含 `trajectory_initial_aligned.csv` �
 
 TLIO 同目录还会自动导出 `uncertainty_local.csv`，包含整数纳秒 `timestamp_ns` 和上述 15 个分量各自的方差、标准差，共 31 列；时间戳与 `trajectory_local.csv` 逐行一致。字段名包含轴、`variance` 或 `std` 和单位，例如 `local_position_x_variance_m2`、`local_position_x_std_m`。旋转误差、速度和位置使用滤波器局部坐标系，零偏使用 IMU 轴；旋转误差不是欧拉角。标准差由方差开平方得到，不代表实测误差，也未转换到对齐后的 ENU 坐标系。该文件不包含网络窗口位移协方差或状态间交叉协方差。
 
-已有结果无需重新推理，可从 NPZ 批量导出（重新执行会覆盖同名 CSV）：
-
-```bash
-python -B scripts/export_tlio_uncertainty.py --result-root outputs/tlio-current/inference
-```
+如需从已有滤波状态重新导出不确定性，可运行 [export_tlio_uncertainty.py](../scripts/export_tlio_uncertainty.py)。该命令会覆盖对应推理目录下的同名 CSV，建议在工作副本中操作。
 
 ### 指标如何读取
 
@@ -427,53 +207,46 @@ python -B scripts/export_tlio_uncertainty.py --result-root outputs/tlio-current/
 
 位置 RMSE 为 $\sqrt{\operatorname{mean}(\|\widetilde p_i-g_i\|_2^2)}$。60 s 指标比较两个端点间的预测与真值位移，不单独对齐每个片段；端点时间差容差为 0.1 s，不能跨越被标记的连续性断点（旧版超过 2 s 的缺口限制也保留），两个端点都在初始化结束后。
 
-**论文数值读 `alignment-10m-continuous/aggregate.csv`，不要误用 `inference/summary.csv`。** 短序列没有合格的 60 s 配对时，该指标可能为空/NaN，不代表误差为零。
+## 复用工作目录
 
-## 7 用 Python 读取样例结果
+每个模型在 `<work-root>/<模型>/` 下生成 `inference/` 和 `alignment-10m-continuous/`。前者存放局部推理及诊断文件，后者保存初始对齐后的 `aggregate.csv`、`per_sequence.csv` 和核验结果。修改初始化距离时，报告目录名也会相应变化。
 
-将第一行路径替换为样例脚本最后打印的输出目录：
+以下命令复用上文正式批次的 `$work`，需要保留完整推理子目录。两条命令各自创建新的报告目录，重跑时请换一个未使用的输出路径。
 
-```python
-from pathlib import Path
-import pandas as pd
+```bash
+python -B scripts/evaluate_initial_alignment.py \
+  --result-root "$work/ronin/inference" --label Madgwick \
+  --out-root "$work/ronin/recheck" --protocol continuous --initialization-distance-m 10
 
-example = Path("outputs/你的样例目录")
-run = example / "tlio"  # 或 "ronin"
-label = "TLIO-EKF"      # RoNIN 使用 "Madgwick"
-folder = run / "alignment-10m-continuous" / label / "0423-PM-2026" / "P02"
-
-trajectory = pd.read_csv(folder / "trajectory_initial_aligned.csv")
-evaluation = pd.read_csv(folder / "evaluation.csv")
-post = evaluation[evaluation["post_initialization"]]
-print(trajectory[["timestamp_ns", "east_m", "north_m"]].head())
-print("Post-init horizontal RMSE (m):", (post["horizontal_error_m"] ** 2).mean() ** 0.5)
-print(pd.read_csv(run / "alignment-10m-continuous" / "aggregate.csv"))
+python -B scripts/evaluate_initial_alignment.py \
+  --result-root "$work/tlio/inference" --label TLIO-EKF \
+  --out-root "$work/tlio/recheck" --protocol continuous --initialization-distance-m 10
 ```
 
-`trajectory.png` 可直接打开查看。更新后的完整对比报告在 TLIO 的 `report-continuous/` 中，包含英文 Markdown、逐序列及汇总 CSV，以及 `baseline_comparison.png`。原有 `report/`、`alignment-10m/` 为保留的旧协议结果。
+按需用 `--protocol legacy` 重现旧版跨缺口累计距离的评估。只有重评脚本支持切换协议。单条正式结果目录和精简的汇总表缺少批次级输入，不能直接作为 `--result-root`。
 
-## 8 当前结果与常见问题
+### 生成两种方法的对比报告
 
-当前完整实验目录为 `outputs/ronin-current/` 和 `outputs/tlio-current/`，更新结果位于各自的 `alignment-10m-continuous/`。全部 13 条记录的结果如下；短样例只用于验证执行流程，不能与该表直接比较：
+[对比脚本](../scripts/summarize_tlio_baseline.py) 要求两种模型均完成 **13 条完整录制**，并使用同一组输入、时间戳和初始化窗口。脚本会核对哈希、重新计算固定变换与指标，在 TLIO 工作目录内创建 `report-continuous/`。单条试跑直接查看该次 `summary.csv`。
 
-| 初始化后指标 | RoNIN O2 | TLIO O2 + EKF |
-| --- | ---: | ---: |
-| 平均位置 RMSE | 98.06 m | 222.19 m |
-| 位置 RMSE 中位数 | 69.32 m | 168.35 m |
-| 平均 60 s 相对位移 RMSE | 16.71 m | 25.46 m |
+```bash
+python -B scripts/summarize_tlio_baseline.py \
+  --ronin-root "$work/ronin" --tlio-root "$work/tlio"
+```
 
-| 现象 | 处理方式 |
-| --- | --- |
-| `FileExistsError` | 更换新的输出目录；不要直接使用已有 `*-current` 路径重跑 |
-| `No matching/selected recordings` | 核对 `--data-root` 的目录层级、场次和记录编号 |
-| 找不到 checkpoint/config | 按第 2 节检查两个入口不同的权重路径层级 |
-| `gap >100 ms`、非递增时间戳 | 检查输入；修复或按连续片段组织数据后再评估，不跨大缺口强行插值 |
-| `Insufficient valid ground-truth overlap` | 检查真值有效标记、时间单位、绝对时间基准，以及截取时长 |
-| `No continuous reference interval reaches ...` | 连续真值区间没有足够距离；检查断点及截取时长，不跨缺口强行累计 |
-| `Initial direction is undefined` | 初始区间净位移过小；检查轨迹，不自动改选后续区间 |
-| 对比脚本拒绝执行 | 确认两侧都是同一组 13 条完整记录、协议参数一致，且目标 `report-continuous/` 不存在 |
-| 轨迹看起来方向正确但仍明显漂移 | 固定初始对齐不保证消除姿态、速度或滤波误差；不进行后续真值纠偏 |
+### 分步运行脚本
 
-`0422-AM1-2026/P02` 和 `P04` 起始约 37 m 跳变已不再计入初始化；新锚点约为第 16 s，约第 40 s 完成累计 10 m（相对首个共同真值样本）。其余 11 条记录的对齐变换完全不变。这仍是有真值辅助的初始坐标对齐，不是完全无外部信息的绝对航向定位。
+统一入口已串联推理、检查和评估。调试时也可分别使用 [RoNIN](../scripts/ronin_pedroam_6d.py) 或 [TLIO](../scripts/tlio_pedroam.py) 推理脚本。两者的 `--out-root` 都指向尚不存在的推理目录，需位于数据集之外。RoNIN 的 `--checkpoint-root` 使用两个模型目录的父目录，TLIO 分步脚本则直接接收 `TLIO_o2/`。
 
-实现入口：[RoNIN](../scripts/ronin_pedroam_6d.py)、[TLIO](../scripts/tlio_pedroam.py)、[共同对齐评估](../scripts/evaluate_initial_alignment.py)、[对比报告](../scripts/summarize_tlio_baseline.py)、[可执行样例](../scripts/run_baseline_example.sh)。新增适配和共享流程测试可用 `python -B -m unittest discover -s scripts -p 'test_*.py' -v` 执行；上游历史测试的失败及诊断见现有 TLIO 实验的 `validation/`。
+## 常见问题
+
+| 现象 | 检查方法 |
+|---|---|
+| 找不到录制或权重 | 检查数据根目录下是否有 `recordings/`，以及权重目录层级和配套配置 |
+| `FileExistsError` | 更换实验名和工作目录，保留原有结果 |
+| IMU 时间戳不递增或缺口超过 100 ms | 检查传感器时间单位和连续性，按连续区间整理输入 |
+| 无法完成初始化或无评分时间 | 检查参考有效标记、时间重叠范围及断点，短样例可增加截取时长 |
+| 两种模型结果难以比较 | 检查是否都使用相同的有效区间、初始化阈值和评分时刻 |
+| 60 秒相对位移误差为空 | 检查初始化后是否有同一连续段内的有效配对。缺少配对不表示误差为零 |
+
+测试命令和各阶段代码索引见 [scripts/README.md](../scripts/README.md)。
