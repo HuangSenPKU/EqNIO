@@ -47,6 +47,22 @@ class ResultLayoutTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 parse_args()
 
+    def test_repository_checkpoints_and_explicit_override(self):
+        repo = self.root / "standalone copy"
+        shutil.copytree(self.args.checkpoint_root, repo / "checkpoints")
+        argv = ["run_baselines.py", "--data-root", str(self.args.data_root)]
+        for root in (repo / "checkpoints", self.args.checkpoint_root):
+            options = [] if root == repo / "checkpoints" else ["--checkpoint-root", str(root)]
+            with self.subTest(root=root), patch("run_baselines.ROOT", repo), patch("sys.argv", argv + options):
+                args = parse_args()
+                self.assertEqual(args.checkpoint_root, root)
+                self.assertTrue(args.work_root.is_relative_to(repo / "outputs"))
+                self.assertEqual(preflight(args, ["ronin", "tlio"]), [self.record])
+                steps = dict(commands(args, ["ronin", "tlio"]))
+                for model, expected in [("ronin", root), ("tlio", root / "TLIO_o2")]:
+                    cmd = steps[f"{model}-inference"]
+                    self.assertEqual(cmd[cmd.index("--checkpoint-root") + 1], str(expected))
+
     def test_existing_results_base_allowed_but_existing_experiment_refused(self):
         old = self.args.out_root / "session-a/P02/rtklib-spp"
         old.mkdir(parents=True)

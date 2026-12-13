@@ -402,7 +402,8 @@ def main():
     import torch
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-root", type=Path, default=Path("/home/maxson/data/PedROAM"))
-    parser.add_argument("--checkpoint-root", type=Path, default=ROOT.parent / "outputs/eqnio-pretrained")
+    parser.add_argument("--checkpoint-root", type=Path, default=ROOT / "checkpoints",
+                        help="Parent of Ronin_o2/ (default: repository checkpoints/)")
     parser.add_argument("--out-root", type=Path, default=ROOT / "outputs/ronin-current/inference")
     parser.add_argument("--madgwick-gain", type=float, default=.033)
     parser.add_argument("--session")

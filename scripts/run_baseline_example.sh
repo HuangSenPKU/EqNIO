@@ -24,7 +24,8 @@ repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$repo_root"
 python_bin=${PYTHON_BIN:-python}
 data_root=${DATA_ROOT:-/home/maxson/data/PedROAM}
-checkpoint_root=${CHECKPOINT_ROOT:-../outputs/eqnio-pretrained}
+checkpoint_args=()
+if [[ -n ${CHECKPOINT_ROOT:-} ]]; then checkpoint_args=(--checkpoint-root "$CHECKPOINT_ROOT"); fi
 example_root=${2:-"$data_root/results"}
 test_name=${TEST_NAME:-baseline-example-$(date +%Y%m%d-%H%M%S)-$$}
 cpu_args=()
@@ -32,7 +33,7 @@ if [[ ${CPU:-0} == 1 ]]; then cpu_args=(--cpu); fi
 
 # The example is a preset of the general-purpose runner.
 exec "$python_bin" -B scripts/run_baselines.py \
-  --data-root "$data_root" --checkpoint-root "$checkpoint_root" \
+  --data-root "$data_root" "${checkpoint_args[@]}" \
   --out-root "$example_root" --test-name "$test_name" --model "$model" \
   --session 0423-PM-2026 --person P02 --max-seconds 180 --workers 1 \
   "${cpu_args[@]}"

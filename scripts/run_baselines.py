@@ -31,8 +31,8 @@ def parse_args():
                         help="Fresh intermediate run directory (default: repository outputs/baseline-work/<test-name>/<timestamp>)")
     parser.add_argument("--model", choices=["ronin", "tlio", "both"], default="both")
     parser.add_argument("--checkpoint-root", type=Path,
-                        default=ROOT.parent / "outputs/eqnio-pretrained",
-                        help="Directory containing Ronin_o2/ and/or TLIO_o2/")
+                        default=ROOT / "checkpoints",
+                        help="Directory containing Ronin_o2/ and/or TLIO_o2/ (default: repository checkpoints/)")
     parser.add_argument("--session", help="Optional recording session, e.g. 0423-PM-2026")
     parser.add_argument("--person", help="Optional phone/person ID, e.g. P02")
     parser.add_argument("--max-seconds", type=float, help="Process only the first N seconds per recording")

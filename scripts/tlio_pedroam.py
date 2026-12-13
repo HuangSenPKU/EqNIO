@@ -177,7 +177,8 @@ def run_record(folder, data_root, out_root, max_seconds, ckpt, param, cpu, manif
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--data-root', type=Path, default=Path('/home/maxson/data/PedROAM'))
-    parser.add_argument('--checkpoint-root', type=Path, default=ROOT.parent/'outputs/eqnio-pretrained/TLIO_o2')
+    parser.add_argument('--checkpoint-root', type=Path, default=ROOT / 'checkpoints' / 'TLIO_o2',
+                        help='TLIO model directory (default: repository checkpoints/TLIO_o2/)')
     parser.add_argument('--out-root', type=Path, default=ROOT/'outputs/tlio-current/inference')
     parser.add_argument('--session')
     parser.add_argument('--person')
